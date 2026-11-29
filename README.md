@@ -1,29 +1,26 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
-
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
-
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+# Report Management Service
 
 ## Description
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+**Report Management** microservice of Setrya (Sentrya), built with [NestJS](https://github.com/nestjs/nest), PostgreSQL and TypeORM. It generates and delivers installation, maintenance and home history (humidity and temperature) reports as PDF or CSV.
+
+- Production base URL: `https://setrya-reportmanagement-service.onrender.com`
+- API prefix: `/api/v1` (for example `/api/v1/reports` and `/api/v1/health`)
+- Swagger UI: `/api/docs` (production: `https://setrya-reportmanagement-service.onrender.com/api/docs`)
+
+### Identifiers
+
+- `spaceId` accepts any non-empty string of up to 64 characters, not only UUIDs, because IoT Monitoring uses ids such as `"1"`. It is stored as `varchar` in `reports.space_id`, and the `spaceId` filter of the list endpoint accepts the same values.
+- `requesterId` is a string too (stored as `varchar` in `reports.requester_id`). It is taken from the `sub` claim of the JWT, which IAM sets to the user's email.
+
+### Error behaviour
+
+| Status | When |
+| --- | --- |
+| `400` | The request body or query fails validation (for example an empty or over-long `spaceId`). |
+| `401` | The `Authorization` header is missing, or the token is invalid or expired. |
+| `409` | Downloading a report that is not `READY`. |
+| `502` | IoT Monitoring is unavailable or rejected the request while generating a report. |
 
 ## Project setup
 
@@ -82,7 +79,7 @@ Every route under `/api/v1` requires a `Authorization: Bearer <jwt>` header, exc
 
 | Variable | Description |
 | --- | --- |
-| `JWT_SECRET` | Secret shared with IAM. **Required**: the app refuses to start without it unless `AUTH_DISABLED=true`. Treated as raw text. |
+| `JWT_SECRET` | Must be the same secret IAM uses to sign tokens (`HS256`, `HS384` and `HS512` are accepted). **Required**: the app refuses to start without it unless `AUTH_DISABLED=true`. Treated as raw text. |
 | `JWT_SECRET_BASE64` | Set to `true` to Base64-decode `JWT_SECRET` before use (IAM's exact encoding is not confirmed). Default `false`. |
 | `AUTH_DISABLED` | Set to `true` to skip authentication. Default `false`. |
 | `CORS_ALLOWED_ORIGINS` | Comma-separated allowed origins (`*` allows any). Empty disables CORS. Allowed headers: `Authorization`, `Content-Type`. |
@@ -93,11 +90,11 @@ In Swagger (`/api/docs`), use the **Authorize** button and paste the token.
 
 ## IoT Monitoring integration
 
-`HOME_HISTORY` reports read their data from IoT Monitoring when `DATA_PROVIDER=http`.
+`HOME_HISTORY` reports read their data from IoT Monitoring (`GET /api/v1/spaces/{spaceId}/readings`) when `DATA_PROVIDER=http`, which is the production setting. `INSTALLATION` and `MAINTENANCE` reports still use mock data, whatever the value of `DATA_PROVIDER`.
 
 | Variable | Description |
 | --- | --- |
-| `DATA_PROVIDER` | `mock` (default) or `http` to read from IoT Monitoring. |
+| `DATA_PROVIDER` | `mock` (default) or `http` to read from IoT Monitoring. Production uses `http`. |
 | `IOT_MONITORING_URL` | Base URL of IoT Monitoring. |
 | `IOT_MONITORING_TIMEOUT_MS` | Timeout in milliseconds for each call to IoT Monitoring. Default `30000`. Keep it generous when the upstream runs on a free tier that sleeps. |
 
@@ -132,68 +129,25 @@ The PostgreSQL connection is unencrypted by default. Set `DB_SSL=true` to enable
 
 ## Deployment
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+Production runs on [Render](https://render.com) as a Docker web service, using the `Dockerfile` in this repository, with a managed PostgreSQL database on [Aiven](https://aiven.io). Migrations run automatically on startup.
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+- Base URL: `https://setrya-reportmanagement-service.onrender.com`
+- API: `/api/v1`, Swagger UI: `/api/docs`, health check: `/api/v1/health`
 
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
+Set these environment variables in the Render service (never commit real values; `.env.example` only holds placeholders):
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+| Variable | Production value |
+| --- | --- |
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Connection details of the Aiven PostgreSQL service. |
+| `DB_SSL` | `true` (Aiven requires SSL). |
+| `JWT_SECRET` | The same secret the IAM service uses to sign tokens. Set it in the Render dashboard only. |
+| `AUTH_DISABLED` | `false` (or unset). |
+| `DATA_PROVIDER` | `http` |
+| `IOT_MONITORING_URL` | Base URL of the deployed IoT Monitoring service. |
+| `IOT_MONITORING_TIMEOUT_MS` | Timeout for IoT Monitoring calls, default `30000`. |
+| `CORS_ALLOWED_ORIGINS` | Origin(s) of the frontend. |
 
-## Observability
+### Limitations on the Render free tier
 
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
-
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
-
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-This project is already instrumented. To connect it, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
-
-```bash
-$ npx @nestjs/observe link
-```
-
-It writes the app key and secret into `.env` and makes every `nest start` script (`start`, `start:dev`, `start:debug`) load it. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
-
-Or do it by hand: create an application and an API key at [observe.nestjs.com](https://observe.nestjs.com), and set the pair as `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment the app runs in.
-
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+- The filesystem is ephemeral. Generated report files (stored under `storage/reports`) are lost whenever the service restarts or is redeployed, while the `reports` rows in PostgreSQL remain. Reports already marked `READY` may therefore have no file to download, so generate them again after a restart.
+- The service sleeps after 15 minutes of inactivity, so the first request after that can take a while to answer while it wakes up.
