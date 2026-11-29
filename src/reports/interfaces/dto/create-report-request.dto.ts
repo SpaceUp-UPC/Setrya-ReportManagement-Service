@@ -1,5 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsDateString, IsEnum, IsUUID } from 'class-validator';
+import {
+  IsDateString,
+  IsEnum,
+  IsNotEmpty,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 import { ReportFormat } from '../../domain/enums/report-format.enum.js';
 import { ReportType } from '../../domain/enums/report-type.enum.js';
 
@@ -8,8 +14,10 @@ export class CreateReportRequestDto {
   @IsEnum(ReportType)
   type: ReportType;
 
-  @ApiProperty({ format: 'uuid' })
-  @IsUUID()
+  @ApiProperty({ maxLength: 64, example: '1' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(64)
   spaceId: string;
 
   @ApiProperty({ format: 'date-time' })
