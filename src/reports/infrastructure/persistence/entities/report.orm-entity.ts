@@ -1,9 +1,4 @@
-import {
-  Column,
-  CreateDateColumn,
-  Entity,
-  PrimaryColumn,
-} from 'typeorm';
+import { Column, CreateDateColumn, Entity, PrimaryColumn } from 'typeorm';
 import { ReportFormat } from '../../../domain/enums/report-format.enum.js';
 import { ReportStatus } from '../../../domain/enums/report-status.enum.js';
 import { ReportType } from '../../../domain/enums/report-type.enum.js';
@@ -19,7 +14,7 @@ export class ReportOrmEntity {
   @Column({ name: 'requester_id', type: 'varchar' })
   requesterId: string;
 
-  @Column({ name: 'space_id', type: 'uuid' })
+  @Column({ name: 'space_id', type: 'varchar' })
   spaceId: string;
 
   @Column({ name: 'period_start', type: 'timestamptz' })

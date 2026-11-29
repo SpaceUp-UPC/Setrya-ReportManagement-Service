@@ -108,11 +108,26 @@ describe('Reports (e2e)', () => {
         .expect(400);
     });
 
-    it('rejects an invalid spaceId with 400', async () => {
-      await http()
+    it.each([
+      ['empty', ''],
+      ['too long', 'x'.repeat(65)],
+      ['not a string', 1],
+    ])('rejects a spaceId that is %s with 400', async (_label, spaceId) => {
+      await http().post(BASE).send(payload({ spaceId })).expect(400);
+    });
+
+    it('accepts a non-UUID spaceId such as "1"', async () => {
+      const res = await http()
         .post(BASE)
-        .send(payload({ spaceId: 'not-a-uuid' }))
-        .expect(400);
+        .send(payload({ spaceId: '1' }))
+        .expect(201);
+
+      expect(res.body.spaceId).toBe('1');
+
+      const listed = await http().get(BASE).query({ spaceId: '1' }).expect(200);
+      expect(
+        (listed.body.items as ReportBody[]).every((r) => r.spaceId === '1'),
+      ).toBe(true);
     });
 
     it('takes requesterId from the token and ignores one sent in the body', async () => {
@@ -239,20 +254,32 @@ describe('Reports (e2e)', () => {
       const spaceA = randomUUID();
       const spaceB = randomUUID();
       await createReport({ spaceId: spaceA, type: 'INSTALLATION' });
-      const homeA = await createReport({ spaceId: spaceA, type: 'HOME_HISTORY' });
+      const homeA = await createReport({
+        spaceId: spaceA,
+        type: 'HOME_HISTORY',
+      });
       await createReport({ spaceId: spaceB, type: 'HOME_HISTORY' });
       await http().post(`${BASE}/${homeA.id}/generate`).expect(201);
 
-      const bySpace = await http().get(BASE).query({ spaceId: spaceA }).expect(200);
+      const bySpace = await http()
+        .get(BASE)
+        .query({ spaceId: spaceA })
+        .expect(200);
       expect(bySpace.body.total).toBe(2);
       expect(
         (bySpace.body.items as ReportBody[]).every((r) => r.spaceId === spaceA),
       ).toBe(true);
 
-      const byType = await http().get(BASE).query({ type: 'HOME_HISTORY' }).expect(200);
+      const byType = await http()
+        .get(BASE)
+        .query({ type: 'HOME_HISTORY' })
+        .expect(200);
       expect(byType.body.total).toBe(2);
 
-      const byStatus = await http().get(BASE).query({ status: 'READY' }).expect(200);
+      const byStatus = await http()
+        .get(BASE)
+        .query({ status: 'READY' })
+        .expect(200);
       expect(byStatus.body.total).toBe(1);
       expect(byStatus.body.items[0].id).toBe(homeA.id);
 
@@ -275,9 +302,18 @@ describe('Reports (e2e)', () => {
         await createReport({ spaceId });
       }
 
-      const page1 = await http().get(BASE).query({ spaceId, page: 1, limit: 2 }).expect(200);
-      const page2 = await http().get(BASE).query({ spaceId, page: 2, limit: 2 }).expect(200);
-      const page3 = await http().get(BASE).query({ spaceId, page: 3, limit: 2 }).expect(200);
+      const page1 = await http()
+        .get(BASE)
+        .query({ spaceId, page: 1, limit: 2 })
+        .expect(200);
+      const page2 = await http()
+        .get(BASE)
+        .query({ spaceId, page: 2, limit: 2 })
+        .expect(200);
+      const page3 = await http()
+        .get(BASE)
+        .query({ spaceId, page: 3, limit: 2 })
+        .expect(200);
 
       expect(page1.body).toMatchObject({ total: 5, page: 1, limit: 2 });
       expect(page1.body.items).toHaveLength(2);
@@ -292,7 +328,12 @@ describe('Reports (e2e)', () => {
 
     it('uses default pagination and rejects invalid values', async () => {
       const res = await http().get(BASE).expect(200);
-      expect(res.body).toMatchObject({ items: [], total: 0, page: 1, limit: 20 });
+      expect(res.body).toMatchObject({
+        items: [],
+        total: 0,
+        page: 1,
+        limit: 20,
+      });
 
       await http().get(BASE).query({ limit: 101 }).expect(400);
       await http().get(BASE).query({ page: 0 }).expect(400);
@@ -302,9 +343,14 @@ describe('Reports (e2e)', () => {
 
   describe('generate and download', () => {
     it('generates a CSV, marks it READY and downloads it with BOM and header', async () => {
-      const created = await createReport({ type: 'HOME_HISTORY', format: 'CSV' });
+      const created = await createReport({
+        type: 'HOME_HISTORY',
+        format: 'CSV',
+      });
 
-      const generated = await http().post(`${BASE}/${created.id}/generate`).expect(201);
+      const generated = await http()
+        .post(`${BASE}/${created.id}/generate`)
+        .expect(201);
       expect(generated.body).toMatchObject({ id: created.id, status: 'READY' });
       expect(generated.body.fileUrl).toEqual(expect.any(String));
 
@@ -325,9 +371,14 @@ describe('Reports (e2e)', () => {
     });
 
     it('generates a PDF, marks it READY and downloads a valid PDF', async () => {
-      const created = await createReport({ type: 'INSTALLATION', format: 'PDF' });
+      const created = await createReport({
+        type: 'INSTALLATION',
+        format: 'PDF',
+      });
 
-      const generated = await http().post(`${BASE}/${created.id}/generate`).expect(201);
+      const generated = await http()
+        .post(`${BASE}/${created.id}/generate`)
+        .expect(201);
       expect(generated.body).toMatchObject({ id: created.id, status: 'READY' });
 
       const res = await http()
@@ -337,7 +388,9 @@ describe('Reports (e2e)', () => {
         .expect(200);
 
       expect(res.headers['content-type']).toContain('application/pdf');
-      expect((res.body as Buffer).subarray(0, 4).toString('latin1')).toBe('%PDF');
+      expect((res.body as Buffer).subarray(0, 4).toString('latin1')).toBe(
+        '%PDF',
+      );
     });
 
     it('returns 409 when downloading before generating', async () => {
